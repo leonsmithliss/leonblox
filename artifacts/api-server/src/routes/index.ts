@@ -14,6 +14,7 @@ import stripeSeedRouter from "./stripe-seed";
 import donateRouter from "./donate";
 import adminModerateRouter from "./admin-moderate";
 import robloxGamesRouter from "./roblox-games";
+import promoRouter from "./promo";
 
 const router: IRouter = Router();
 
@@ -32,5 +33,6 @@ router.use(stripeSeedRouter);
 router.use(donateRouter);
 router.use(adminModerateRouter);
 router.use(robloxGamesRouter);
+router.use(promoRouter);
 
 export default router;

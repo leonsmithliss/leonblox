@@ -38,9 +38,10 @@ interface GameDetails {
 }
 
 interface PromoGameLookup {
-  placeId: number;
+  placeId: number | null;
   name: string;
   icon: string | null;
+  previewImage?: string | null;
 }
 
 interface RobloxGame {
@@ -72,6 +73,7 @@ interface RobloxPortfolio {
 let cache: RobloxPortfolio | null = null;
 let cacheExpiresAt = 0;
 const promoGameCache = new Map<number, { value: PromoGameLookup; expiresAt: number }>();
+const promoShareCache = new Map<string, { value: PromoGameLookup; expiresAt: number }>();
 
 async function fetchJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(url, {
@@ -90,6 +92,146 @@ function cleanDisplayName(name: string): string {
     .replace(/\[\s*\]/g, "")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+function decodeHtmlEntities(value: string): string {
+  return value.replace(
+    /&(#x[\da-f]+|#\d+|amp|quot|apos|lt|gt|nbsp);/gi,
+    (entity, token: string) => {
+      const normalized = token.toLowerCase();
+      if (normalized === "amp") return "&";
+      if (normalized === "quot") return '"';
+      if (normalized === "apos") return "'";
+      if (normalized === "lt") return "<";
+      if (normalized === "gt") return ">";
+      if (normalized === "nbsp") return "\u00a0";
+
+      try {
+        const codePoint = normalized.startsWith("#x")
+          ? Number.parseInt(normalized.slice(2), 16)
+          : Number.parseInt(normalized.slice(1), 10);
+        return Number.isInteger(codePoint) ? String.fromCodePoint(codePoint) : entity;
+      } catch {
+        return entity;
+      }
+    },
+  );
+}
+
+function readHtmlAttribute(tag: string, attribute: string): string | null {
+  const pattern = new RegExp(
+    `\\b${attribute}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`,
+    "i",
+  );
+  const match = tag.match(pattern);
+  const value = match?.[1] ?? match?.[2] ?? match?.[3];
+  return value === undefined ? null : decodeHtmlEntities(value);
+}
+
+function readOpenGraphValue(html: string, property: string): string | null {
+  for (const match of html.matchAll(/<meta\b[^>]*>/gi)) {
+    const tag = match[0];
+    const key = readHtmlAttribute(tag, "property") ?? readHtmlAttribute(tag, "name");
+    if (key?.toLowerCase() === property.toLowerCase()) {
+      return readHtmlAttribute(tag, "content");
+    }
+  }
+  return null;
+}
+
+function isAllowedRobloxPageHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  return host === "ro.blox.com" || host === "roblox.com" || host.endsWith(".roblox.com");
+}
+
+async function fetchPublicRobloxHtml(startUrl: string, signal: AbortSignal): Promise<string> {
+  let currentUrl = new URL(startUrl);
+
+  for (let redirectCount = 0; redirectCount <= 5; redirectCount += 1) {
+    if (currentUrl.protocol !== "https:" || !isAllowedRobloxPageHost(currentUrl.hostname)) {
+      throw new Error("Roblox share link redirected outside the allowed domains");
+    }
+
+    const response = await fetch(currentUrl, {
+      redirect: "manual",
+      signal,
+      headers: {
+        "User-Agent": "LeonBloxWebsite/1.0",
+        Accept: "text/html",
+      },
+    });
+
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      const location = response.headers.get("location");
+      if (!location || redirectCount === 5) {
+        throw new Error("Roblox share link has too many redirects");
+      }
+      currentUrl = new URL(location, currentUrl);
+      continue;
+    }
+
+    if (!response.ok) {
+      throw new Error(`Roblox share page returned ${response.status}`);
+    }
+    if (!(response.headers.get("content-type") ?? "").includes("text/html")) {
+      throw new Error("Roblox share page did not return HTML");
+    }
+
+    return (await response.text()).slice(0, 1_500_000);
+  }
+
+  throw new Error("Roblox share link has too many redirects");
+}
+
+function getPublicRobloxImageUrl(value: string | null): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (
+      url.protocol === "https:" &&
+      (url.hostname === "rbxcdn.com" || url.hostname.endsWith(".rbxcdn.com"))
+    ) {
+      return url.toString();
+    }
+  } catch {
+    // Ignore malformed image metadata.
+  }
+  return null;
+}
+
+async function lookupPublicSharePage(
+  cacheKey: string,
+  pageUrl: string,
+): Promise<PromoGameLookup | null> {
+  const cached = promoShareCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
+
+  const html = await fetchPublicRobloxHtml(pageUrl, AbortSignal.timeout(5_000));
+  const rawName =
+    readOpenGraphValue(html, "og:title") ??
+    html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ??
+    null;
+  const name = rawName
+    ? cleanDisplayName(decodeHtmlEntities(rawName).replace(/\s*[-|]\s*Roblox$/i, ""))
+    : "";
+  if (!name || /^(roblox|share links|join roblox|games)$/i.test(name)) return null;
+
+  const result: PromoGameLookup = {
+    placeId: null,
+    name,
+    icon: null,
+    previewImage: getPublicRobloxImageUrl(readOpenGraphValue(html, "og:image")),
+  };
+
+  if (promoShareCache.size >= 500) {
+    const oldestKey = promoShareCache.keys().next().value;
+    if (oldestKey !== undefined) promoShareCache.delete(oldestKey);
+  }
+  promoShareCache.set(cacheKey, {
+    value: result,
+    expiresAt: Date.now() + CACHE_TTL_MS,
+  });
+  return result;
 }
 
 router.get("/roblox-games/lookup/:placeId", async (req, res): Promise<void> => {
@@ -185,6 +327,56 @@ router.get("/roblox-games/lookup/:placeId", async (req, res): Promise<void> => {
   } catch (error) {
     req.log.error({ err: error, placeId }, "Failed to look up a Roblox game for promo");
     res.status(502).json({ error: "Could not look up Roblox game right now" });
+  }
+});
+
+router.get("/roblox-games/lookup-share/:code", async (req, res): Promise<void> => {
+  const code = Array.isArray(req.params.code) ? req.params.code[0] : req.params.code;
+  if (!/^[a-f\d]{32}$/i.test(code)) {
+    res.status(400).json({ error: "Invalid Roblox share code" });
+    return;
+  }
+
+  try {
+    const game = await lookupPublicSharePage(
+      `share:${code.toLowerCase()}`,
+      `https://www.roblox.com/share?code=${encodeURIComponent(code)}&type=ExperienceDetails`,
+    );
+    if (!game) {
+      res.status(404).json({ error: "Roblox game not found" });
+      return;
+    }
+    res.setHeader("Cache-Control", "public, max-age=300");
+    res.json(game);
+  } catch (error) {
+    req.log.warn({ err: error }, "Could not resolve public Roblox share-link metadata");
+    res.status(502).json({ error: "Could not look up Roblox share link" });
+  }
+});
+
+router.get("/roblox-games/lookup-short/:shortCode", async (req, res): Promise<void> => {
+  const shortCode = Array.isArray(req.params.shortCode)
+    ? req.params.shortCode[0]
+    : req.params.shortCode;
+  if (!/^[A-Za-z0-9_-]{2,64}$/.test(shortCode)) {
+    res.status(400).json({ error: "Invalid Roblox short-link code" });
+    return;
+  }
+
+  try {
+    const game = await lookupPublicSharePage(
+      `short:${shortCode}`,
+      `https://ro.blox.com/${encodeURIComponent(shortCode)}`,
+    );
+    if (!game) {
+      res.status(404).json({ error: "Roblox game not found" });
+      return;
+    }
+    res.setHeader("Cache-Control", "public, max-age=300");
+    res.json(game);
+  } catch (error) {
+    req.log.warn({ err: error }, "Could not resolve public Roblox short-link metadata");
+    res.status(502).json({ error: "Could not look up Roblox short link" });
   }
 });
 

@@ -6,6 +6,8 @@ import { fileURLToPath } from "url";
 import router from "./routes";
 import { logger } from "./lib/logger";
 import { WebhookHandlers } from "./webhookHandlers";
+import { getUncachableStripeClient } from "./stripeClient";
+import { deliverPromoOrder, isPromoSession } from "./lib/promo-orders";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -37,6 +39,31 @@ app.post(
   async (req, res) => {
     const signature = req.headers["stripe-signature"];
     if (!signature) return res.status(400).json({ error: "Missing stripe-signature" });
+
+    // PROMO orders: check that the event really came from Stripe, then email the order.
+    const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+    if (webhookSecret) {
+      let event;
+      const stripe = await getUncachableStripeClient();
+      try {
+        event = stripe.webhooks.constructEvent(req.body as Buffer, signature, webhookSecret);
+      } catch (err) {
+        logger.warn({ err }, "Stripe webhook signature check failed");
+        return res.status(400).json({ error: "Invalid signature" });
+      }
+      if (event.type === "checkout.session.completed" && isPromoSession(event.data.object)) {
+        try {
+          // A 500 makes Stripe send the event again later, so the order isn't lost.
+          if (!(await deliverPromoOrder(stripe, event.data.object.id))) {
+            return res.status(500).json({ error: "Order email not sent" });
+          }
+          return res.status(200).json({ received: true });
+        } catch (err) {
+          logger.error({ err }, "PROMO order failed");
+          return res.status(500).json({ error: "Order not handled" });
+        }
+      }
+    }
 
     // stripe-replit-sync requires DATABASE_URL which is only available in Replit dev.
     // On Render (production) we acknowledge the event and skip the sync — the actual

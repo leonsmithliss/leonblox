@@ -12,11 +12,11 @@ function createTransport() {
   });
 }
 
-export async function sendMail(subject: string, text: string): Promise<void> {
+export async function sendMail(subject: string, text: string): Promise<boolean> {
   const transport = createTransport();
   if (!transport) {
     logger.warn("GMAIL_APP_PASSWORD not set — email notification skipped");
-    return;
+    return false;
   }
   try {
     await transport.sendMail({
@@ -25,7 +25,9 @@ export async function sendMail(subject: string, text: string): Promise<void> {
       subject,
       text,
     });
+    return true;
   } catch (err) {
     logger.error({ err }, "Failed to send email notification");
+    return false;
   }
 }

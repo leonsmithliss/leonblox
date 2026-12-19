@@ -14,6 +14,7 @@ import Sponsors from "@/pages/sponsors";
 import Donate from "@/pages/donate";
 import RobloxGames from "@/pages/roblox-games";
 import Promo from "@/pages/promo";
+import PromoOrder from "@/pages/promo-order";
 import { motion } from "framer-motion";
 import { Play } from "lucide-react";
 import SiteFooter from "@/components/site-footer";
@@ -173,6 +174,7 @@ function Router() {
       <Route path="/videos" component={Videos} />
       <Route path="/games" component={RobloxGames} />
       <Route path="/promo" component={Promo} />
+      <Route path="/promo/order" component={PromoOrder} />
       <Route path="/upcoming" component={Upcoming} />
       <Route path="/signup" component={SignUp} />
       <Route path="/merch" component={Merch} />
