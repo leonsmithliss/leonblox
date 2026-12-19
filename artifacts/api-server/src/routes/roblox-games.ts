@@ -25,6 +25,7 @@ interface CatalogGame {
 
 interface GameDetails {
   id: number;
+  name?: string;
   description?: string | null;
   playing?: number;
   visits?: number;
@@ -34,6 +35,12 @@ interface GameDetails {
   genre_l1?: string;
   genre_l2?: string;
   rootPlaceId?: number;
+}
+
+interface PromoGameLookup {
+  placeId: number;
+  name: string;
+  icon: string | null;
 }
 
 interface RobloxGame {
@@ -64,16 +71,122 @@ interface RobloxPortfolio {
 
 let cache: RobloxPortfolio | null = null;
 let cacheExpiresAt = 0;
+const promoGameCache = new Map<number, { value: PromoGameLookup; expiresAt: number }>();
 
-async function fetchJson<T>(url: string): Promise<T> {
+async function fetchJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(url, {
     headers: { "User-Agent": "LeonBloxWebsite/1.0" },
+    ...(signal ? { signal } : {}),
   });
   if (!response.ok) {
     throw new Error(`Roblox API returned ${response.status}`);
   }
   return (await response.json()) as T;
 }
+
+function cleanDisplayName(name: string): string {
+  return name
+    .replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, "")
+    .replace(/\[\s*\]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+router.get("/roblox-games/lookup/:placeId", async (req, res): Promise<void> => {
+  const rawPlaceId = Array.isArray(req.params.placeId)
+    ? req.params.placeId[0]
+    : req.params.placeId;
+  if (!/^\d{1,16}$/.test(rawPlaceId)) {
+    res.status(400).json({ error: "Invalid Roblox place ID" });
+    return;
+  }
+
+  const placeId = Number(rawPlaceId);
+  if (!Number.isSafeInteger(placeId) || placeId < 1) {
+    res.status(400).json({ error: "Invalid Roblox place ID" });
+    return;
+  }
+
+  const cached = promoGameCache.get(placeId);
+  if (cached && cached.expiresAt > Date.now()) {
+    res.setHeader("Cache-Control", "public, max-age=300");
+    res.json(cached.value);
+    return;
+  }
+
+  try {
+    const placeResponse = await fetch(
+      `https://apis.roblox.com/universes/v1/places/${placeId}/universe`,
+      {
+        headers: { "User-Agent": "LeonBloxWebsite/1.0" },
+        signal: AbortSignal.timeout(10_000),
+      },
+    );
+    if (placeResponse.status === 400 || placeResponse.status === 404) {
+      res.status(404).json({ error: "Roblox game not found" });
+      return;
+    }
+    if (!placeResponse.ok) {
+      throw new Error(`Roblox place lookup returned ${placeResponse.status}`);
+    }
+
+    const placeData = (await placeResponse.json()) as { universeId?: number };
+    const universeId = placeData.universeId;
+    if (!Number.isSafeInteger(universeId) || !universeId || universeId < 1) {
+      res.status(404).json({ error: "Roblox game not found" });
+      return;
+    }
+
+    const [detailsResult, thumbnailResult] = await Promise.allSettled([
+      fetchJson<{ data?: GameDetails[] }>(
+        `https://games.roblox.com/v1/games?universeIds=${universeId}`,
+        AbortSignal.timeout(10_000),
+      ),
+      fetchJson<{
+        data?: Array<{ targetId: number; imageUrl?: string; state?: string }>;
+      }>(
+        `https://thumbnails.roblox.com/v1/games/icons?universeIds=${universeId}&size=512x512&format=Png&isCircular=false`,
+        AbortSignal.timeout(10_000),
+      ),
+    ]);
+
+    if (detailsResult.status === "rejected") throw detailsResult.reason;
+    const game = (detailsResult.value.data ?? []).find(
+      (item) => item.rootPlaceId === placeId,
+    ) ?? detailsResult.value.data?.[0];
+    if (!game?.name) {
+      res.status(404).json({ error: "Roblox game not found" });
+      return;
+    }
+
+    const icon =
+      thumbnailResult.status === "fulfilled"
+        ? thumbnailResult.value.data?.find(
+            (item) => item.targetId === universeId && item.state === "Completed",
+          )?.imageUrl ?? null
+        : null;
+    const result: PromoGameLookup = {
+      placeId,
+      name: cleanDisplayName(game.name) || game.name,
+      icon,
+    };
+
+    if (promoGameCache.size >= 500) {
+      const oldestPlaceId = promoGameCache.keys().next().value;
+      if (oldestPlaceId !== undefined) promoGameCache.delete(oldestPlaceId);
+    }
+    promoGameCache.set(placeId, {
+      value: result,
+      expiresAt: Date.now() + CACHE_TTL_MS,
+    });
+
+    res.setHeader("Cache-Control", "public, max-age=300");
+    res.json(result);
+  } catch (error) {
+    req.log.error({ err: error, placeId }, "Failed to look up a Roblox game for promo");
+    res.status(502).json({ error: "Could not look up Roblox game right now" });
+  }
+});
 
 async function fetchCatalogGames(url: string): Promise<CatalogGame[]> {
   const games: CatalogGame[] = [];
