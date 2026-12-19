@@ -23,6 +23,7 @@ export default function SiteNav() {
         <nav className="hidden lg:flex items-center gap-4 font-display text-sm font-semibold tracking-widest text-muted-foreground">
           <Link href="/videos" className="hover:text-primary transition-colors">CONTENT</Link>
           <Link href="/games" className="hover:text-primary transition-colors">GAMES</Link>
+          <Link href="/promo" className="hover:text-primary transition-colors">PROMO</Link>
           <Link href="/upcoming" className="hover:text-primary transition-colors">UPCOMING</Link>
           <Link href="/message" className="hover:text-primary transition-colors">SEND A MESSAGE TO LIVESTREAM</Link>
           <Link href="/merch" className="hover:text-primary transition-colors">MERCH</Link>
@@ -65,6 +66,7 @@ export default function SiteNav() {
         <div className="lg:hidden bg-background border-t border-border flex flex-col font-display text-sm font-semibold tracking-widest">
           <Link href="/videos" onClick={() => setMenuOpen(false)} className="px-6 py-4 border-b border-border hover:text-primary transition-colors">CONTENT</Link>
           <Link href="/games" onClick={() => setMenuOpen(false)} className="px-6 py-4 border-b border-border hover:text-primary transition-colors">ROBLOX GAMES</Link>
+          <Link href="/promo" onClick={() => setMenuOpen(false)} className="px-6 py-4 border-b border-border hover:text-primary transition-colors">PROMO</Link>
           <Link href="/upcoming" onClick={() => setMenuOpen(false)} className="px-6 py-4 border-b border-border hover:text-primary transition-colors">UPCOMING</Link>
           <Link href="/message" onClick={() => setMenuOpen(false)} className="px-6 py-4 border-b border-border hover:text-primary transition-colors">SEND A MESSAGE TO LIVESTREAM</Link>
           <Link href="/merch" onClick={() => setMenuOpen(false)} className="px-6 py-4 border-b border-border hover:text-primary transition-colors">MERCH</Link>
