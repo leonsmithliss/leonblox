@@ -6,10 +6,9 @@ const CREATOR_ID = 1512057012;
 const STUDIO_GROUP_ID = 173769384;
 const CACHE_TTL_MS = 10 * 60 * 1000;
 const FEATURED_GAME_ORDER = [
+  118197057048989, // Blend The Ragdoll
+  97616998596808, // Clean The School Cafeteria
   132710196490511, // Wash Cars
-  128894988008491, // Roadster Vs Cops
-  112922142920016, // Deep Dive Dubai
-  99657258105359, // Math Island
   81170019381237, // +1 Speed Needoh Escape
 ];
 

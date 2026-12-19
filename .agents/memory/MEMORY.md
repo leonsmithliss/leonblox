@@ -1,1 +1,3 @@
-- [LeonBlox site status](leonblox-status.md) — mid-session: YouTube Analytics OAuth setup is partially complete, awaiting user secrets
+- [LeonBlox deployment](leonblox-deployment.md) — site live on Render at leonblox.onrender.com; key gotchas for DB and YouTube
+- [YouTube Analytics authorization](youtube-analytics-authorization.md) — use a production OAuth consent screen and Render callback to prevent seven-day refresh-token expiry.
+- [Roblox portfolio milestones](roblox-portfolio-milestones.md) — 1M+ visits is Leon's combined total across all Roblox games, not one experience.
