@@ -368,6 +368,235 @@ function EmailList({ secret }: { secret: string }) {
   );
 }
 
+type PromoAdminOrder = {
+  id: string;
+  createdAt: number;
+  status: string;
+  paymentStatus: string;
+  amountTotal: number;
+  currency: string;
+  customerEmail: string | null;
+  video: string;
+  item: string;
+  speed: string;
+  gameLink: string;
+  gameName: string;
+  gameIcon: string;
+  name: string;
+  discord: string;
+  streamTime: string;
+  notes: string;
+};
+
+function safeRobloxLink(value: string) {
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase();
+    if (
+      url.protocol === "https:" &&
+      (host === "roblox.com" || host.endsWith(".roblox.com") || host === "ro.blox.com")
+    ) {
+      return url.toString();
+    }
+  } catch {
+    // Older checkout sessions may contain a malformed link.
+  }
+  return null;
+}
+
+function safeGameIcon(value: string) {
+  try {
+    const url = new URL(value);
+    if (url.protocol === "https:" && (url.hostname === "rbxcdn.com" || url.hostname.endsWith(".rbxcdn.com"))) {
+      return url.toString();
+    }
+  } catch {
+    // Ignore malformed image URLs from older sessions.
+  }
+  return null;
+}
+
+function PromoOrders({ secret }: { secret: string }) {
+  const [orders, setOrders] = useState<PromoAdminOrder[]>([]);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState("");
+
+  async function loadPage(after?: string, append = false) {
+    if (append) setLoadingMore(true);
+    else setLoading(true);
+    setError("");
+
+    try {
+      const query = after ? `?starting_after=${encodeURIComponent(after)}` : "";
+      const response = await fetch(`/api/admin/promo-orders${query}`, {
+        headers: { "x-admin-secret": secret },
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        throw new Error(payload.error || "Could not load PROMO requests.");
+      }
+
+      const pageOrders = Array.isArray(payload.orders) ? payload.orders as PromoAdminOrder[] : [];
+      setOrders((current) => append ? [...current, ...pageOrders] : pageOrders);
+      setHasMore(Boolean(payload.hasMore));
+      setCursor(typeof payload.nextCursor === "string" ? payload.nextCursor : null);
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : "Could not load PROMO requests.");
+    } finally {
+      setLoading(false);
+      setLoadingMore(false);
+    }
+  }
+
+  useEffect(() => {
+    void loadPage();
+  }, [secret]);
+
+  if (loading) {
+    return <p className="py-12 text-center font-mono text-sm text-muted-foreground">Loading PROMO requests...</p>;
+  }
+
+  return (
+    <section className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground">
+          Paid and incomplete checkout requests appear here.
+        </p>
+        <button
+          type="button"
+          onClick={() => void loadPage()}
+          className="border border-border px-4 py-2 font-display text-xs font-bold tracking-widest transition-colors hover:border-primary hover:text-primary"
+        >
+          REFRESH
+        </button>
+      </div>
+
+      {error && (
+        <div role="alert" className="border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-300">
+          {error}
+        </div>
+      )}
+
+      {!error && orders.length === 0 ? (
+        <div className="border border-border bg-card/20 py-16 text-center">
+          <p className="font-mono text-sm text-muted-foreground">No PROMO checkout requests found.</p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {orders.map((order) => {
+            const gameLink = safeRobloxLink(order.gameLink);
+            const gameIcon = safeGameIcon(order.gameIcon);
+            const paid = order.paymentStatus === "paid";
+            const amount = new Intl.NumberFormat("en-US", {
+              style: "currency",
+              currency: order.currency.toUpperCase(),
+            }).format(order.amountTotal / 100);
+
+            return (
+              <article key={order.id} className="overflow-hidden border border-border bg-card/20">
+                <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card/30 px-4 py-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={`border px-2 py-1 font-display text-[10px] font-bold tracking-widest ${
+                      paid
+                        ? "border-emerald-400/40 bg-emerald-400/10 text-emerald-300"
+                        : "border-amber-400/40 bg-amber-400/10 text-amber-200"
+                    }`}>
+                      {paid ? "PAID" : (order.paymentStatus || order.status).toUpperCase()}
+                    </span>
+                    <span className="font-display text-xs font-bold tracking-widest text-primary">
+                      {amount}
+                    </span>
+                  </div>
+                  <time className="font-mono text-xs text-muted-foreground">
+                    {formatDate(new Date(order.createdAt * 1000).toISOString())}
+                  </time>
+                </header>
+
+                <div className="grid gap-5 p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+                  <div className="flex items-start gap-3">
+                    {gameIcon ? (
+                      <img
+                        src={gameIcon}
+                        alt=""
+                        className="h-16 w-16 rounded-lg border border-border object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg border border-border bg-background text-2xl text-primary">
+                        🎮
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <p className="font-display font-bold">{order.gameName || "Roblox game"}</p>
+                      <p className="mt-1 break-words text-sm text-muted-foreground">
+                        {gameLink ? (
+                          <a href={gameLink} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-primary">
+                            Open game link
+                          </a>
+                        ) : "No valid game link"}
+                      </p>
+                    </div>
+                  </div>
+
+                  <dl className="grid gap-x-5 gap-y-3 text-sm sm:grid-cols-2">
+                    <div>
+                      <dt className="font-display text-[10px] font-bold tracking-widest text-muted-foreground">REQUESTED BY</dt>
+                      <dd className="mt-1 break-words">{order.name || "Not provided"}</dd>
+                    </div>
+                    <div>
+                      <dt className="font-display text-[10px] font-bold tracking-widest text-muted-foreground">DISCORD</dt>
+                      <dd className="mt-1 break-words">{order.discord || "Not provided"}</dd>
+                    </div>
+                    {order.customerEmail && (
+                      <div>
+                        <dt className="font-display text-[10px] font-bold tracking-widest text-muted-foreground">CHECKOUT EMAIL</dt>
+                        <dd className="mt-1 break-words">{order.customerEmail}</dd>
+                      </div>
+                    )}
+                    <div>
+                      <dt className="font-display text-[10px] font-bold tracking-widest text-muted-foreground">VIDEO</dt>
+                      <dd className="mt-1 break-words">{order.item || order.video || "Not provided"}</dd>
+                    </div>
+                    <div>
+                      <dt className="font-display text-[10px] font-bold tracking-widest text-muted-foreground">SPEED</dt>
+                      <dd className="mt-1 break-words">{order.speed || "Not provided"}</dd>
+                    </div>
+                    {order.streamTime && (
+                      <div>
+                        <dt className="font-display text-[10px] font-bold tracking-widest text-muted-foreground">STREAM TIME</dt>
+                        <dd className="mt-1 break-words">{order.streamTime}</dd>
+                      </div>
+                    )}
+                    <div className="sm:col-span-2">
+                      <dt className="font-display text-[10px] font-bold tracking-widest text-muted-foreground">WHAT TO SHOW</dt>
+                      <dd className="mt-1 whitespace-pre-wrap break-words">{order.notes || "No extra instructions"}</dd>
+                    </div>
+                  </dl>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {hasMore && cursor && (
+        <div className="text-center">
+          <button
+            type="button"
+            disabled={loadingMore}
+            onClick={() => void loadPage(cursor, true)}
+            className="border border-primary/50 px-6 py-3 font-display text-xs font-bold tracking-widest text-primary transition-colors hover:bg-primary/10 disabled:opacity-50"
+          >
+            {loadingMore ? "LOADING..." : "LOAD MORE REQUESTS"}
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
 // ─── Main Admin Page ──────────────────────────────────────────────
 export default function Admin() {
   const [secret, setSecret] = useState("");
@@ -375,7 +604,7 @@ export default function Admin() {
 
   // Auto-play sound effects as soon as they're approved — no button needed
   useSoundAutoPlayer();
-  const [tab, setTab] = useState<"stream" | "moderation" | "emails">("moderation");
+  const [tab, setTab] = useState<"stream" | "moderation" | "emails" | "promo">("moderation");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -435,6 +664,7 @@ export default function Admin() {
     { key: "moderation" as const, label: "MODERATION" },
     { key: "stream" as const, label: "STREAM READER" },
     { key: "emails" as const, label: "EMAIL LIST" },
+    { key: "promo" as const, label: "PROMO ORDERS" },
   ];
 
   return (
@@ -445,7 +675,7 @@ export default function Admin() {
           LEON<span className="text-primary">BLOX</span> ADMIN
         </h1>
 
-        <div className="flex border-b border-border mb-8">
+        <div className="flex flex-wrap border-b border-border mb-8">
           {tabs.map((t) => (
             <button
               key={t.key}
@@ -464,6 +694,7 @@ export default function Admin() {
         {tab === "moderation" && <Moderation secret={secret} />}
         {tab === "stream" && <StreamReader />}
         {tab === "emails" && <EmailList secret={secret} />}
+        {tab === "promo" && <PromoOrders secret={secret} />}
 
       </div>
     </div>

@@ -13,6 +13,7 @@ import stripeCheckoutRouter from "./stripe-checkout";
 import stripeSeedRouter from "./stripe-seed";
 import donateRouter from "./donate";
 import adminModerateRouter from "./admin-moderate";
+import adminPromoOrdersRouter from "./admin-promo-orders";
 import robloxGamesRouter from "./roblox-games";
 import promoRouter from "./promo";
 
@@ -32,6 +33,7 @@ router.use(stripeCheckoutRouter);
 router.use(stripeSeedRouter);
 router.use(donateRouter);
 router.use(adminModerateRouter);
+router.use(adminPromoOrdersRouter);
 router.use(robloxGamesRouter);
 router.use(promoRouter);
 
