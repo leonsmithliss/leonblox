@@ -377,6 +377,7 @@ type PromoAdminOrder = {
   currency: string;
   customerEmail: string | null;
   video: string;
+  videoLength: string;
   item: string;
   speed: string;
   gameLink: string;
@@ -559,6 +560,12 @@ function PromoOrders({ secret }: { secret: string }) {
                       <dt className="font-display text-[10px] font-bold tracking-widest text-muted-foreground">VIDEO</dt>
                       <dd className="mt-1 break-words">{order.item || order.video || "Not provided"}</dd>
                     </div>
+                    {order.videoLength && (
+                      <div>
+                        <dt className="font-display text-[10px] font-bold tracking-widest text-muted-foreground">VIDEO LENGTH</dt>
+                        <dd className="mt-1 break-words">{order.videoLength === "5-10" ? "5–10 min" : "3–5 min"}</dd>
+                      </div>
+                    )}
                     <div>
                       <dt className="font-display text-[10px] font-bold tracking-widest text-muted-foreground">SPEED</dt>
                       <dd className="mt-1 break-words">{order.speed || "Not provided"}</dd>

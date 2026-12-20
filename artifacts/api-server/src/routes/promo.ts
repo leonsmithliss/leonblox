@@ -32,6 +32,7 @@ router.post("/promo/checkout", async (req, res): Promise<void> => {
   const metadata = {
     type: "promo",
     video: order.video,
+    videoLength: order.video === "full" || order.video === "bundle" ? order.videoLength : "",
     item,
     speed,
     gameLink: order.gameLink,

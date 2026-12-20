@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 
 type PackageId = "short" | "full" | "livestream" | "bundle";
+type VideoLength = "3-5" | "5-10";
 type Delivery = "normal" | "express";
 type PromoRequest = {
   name: string;
@@ -44,6 +45,9 @@ type PackageOption = {
   name: string;
   detail: string;
   price: number;
+  extendedPrice?: number;
+  referencePrice?: number;
+  extendedReferencePrice?: number;
   expressPrice: number;
   normalLabel: string;
   expressLabel: string;
@@ -66,8 +70,9 @@ const packages: PackageOption[] = [
   {
     id: "full",
     name: "Full Video",
-    detail: "3–10 min",
+    detail: "Choose 3–5 or 5–10 min",
     price: 25,
+    extendedPrice: 35,
     expressPrice: 10,
     normalLabel: "Normal (24 hours)",
     expressLabel: "Express (2 hours)",
@@ -86,14 +91,25 @@ const packages: PackageOption[] = [
   {
     id: "bundle",
     name: "Bundle",
-    detail: "1 full video + 2 Shorts",
+    detail: "1 full video + 2 Shorts · choose length",
     price: 45,
+    extendedPrice: 55,
+    referencePrice: 55,
+    extendedReferencePrice: 65,
     expressPrice: 15,
     normalLabel: "Normal (24 hours)",
     expressLabel: "Express (full video in 2 hours, Shorts same day)",
     icon: Sparkles,
   },
 ];
+
+function getPackagePrice(option: PackageOption, videoLength: VideoLength): number {
+  return videoLength === "5-10" ? option.extendedPrice ?? option.price : option.price;
+}
+
+function videoLengthLabel(videoLength: VideoLength): string {
+  return videoLength === "5-10" ? "5–10 min" : "3–5 min";
+}
 
 const GAME_LOAD_LINES = [
   "[GAME]? I'm in. 😎",
@@ -351,6 +367,7 @@ export default function Promo() {
   const prefersReducedMotion = useReducedMotion();
   const [expressOpen, setExpressOpen] = useState(false);
   const [selected, setSelected] = useState<PackageId>("full");
+  const [videoLength, setVideoLength] = useState<VideoLength>("3-5");
   const [hours, setHours] = useState(1);
   const [delivery, setDelivery] = useState<Delivery>("normal");
   const [game, setGame] = useState<RobloxGameLookup | null>(null);
@@ -496,11 +513,12 @@ export default function Promo() {
   }, [expressOpen]);
 
   const activePackage = packages.find((option) => option.id === selected)!;
+  const activeBasePrice = getPackagePrice(activePackage, videoLength);
   const canExpress = expressOpen;
   const expressPrice = activePackage.expressPrice;
   const total = useMemo(
-    () => activePackage.price * (selected === "livestream" ? hours : 1) + (canExpress && delivery === "express" ? expressPrice : 0),
-    [activePackage.price, canExpress, delivery, expressPrice, hours, selected],
+    () => activeBasePrice * (selected === "livestream" ? hours : 1) + (canExpress && delivery === "express" ? expressPrice : 0),
+    [activeBasePrice, canExpress, delivery, expressPrice, hours, selected],
   );
 
   function choosePackage(id: PackageId) {
@@ -527,6 +545,7 @@ export default function Promo() {
     try {
       await startPromoCheckout({
         video: selected,
+        videoLength,
         speed: canExpress ? delivery : "normal",
         hours: selected === "livestream" ? hours : 1,
         gameLink: values.gameLink.trim(),
@@ -667,6 +686,11 @@ export default function Promo() {
                     const Icon = option.icon;
                     const isSelected = selected === option.id;
                     const isBundle = option.id === "bundle";
+                    const displayedPrice = getPackagePrice(option, videoLength);
+                    const bundleReferencePrice =
+                      videoLength === "5-10"
+                        ? option.extendedReferencePrice
+                        : option.referencePrice;
                     const rowAppearance = isBundle
                       ? isSelected
                         ? "border-[#efce75]/75 bg-[#d5ad53]/[.09] shadow-[0_0_28px_rgba(218,180,82,.2),inset_0_0_20px_rgba(218,180,82,.06)]"
@@ -680,62 +704,109 @@ export default function Promo() {
                         ? "border-primary/30 bg-primary/10 text-primary"
                         : "border-white/10 bg-white/[.035] text-muted-foreground";
                     return (
-                      <button
-                        key={option.id}
-                        type="button"
-                        data-testid={`button-package-${option.id}`}
-                        aria-pressed={isSelected}
-                        onClick={() => choosePackage(option.id)}
-                        className={`relative isolate flex min-h-[78px] w-full items-center gap-3 overflow-hidden rounded-xl border px-3.5 py-3 text-left transition-[border-color,background-color,box-shadow,transform] duration-200 focus-visible:outline-none focus-visible:ring-2 ${isBundle ? "focus-visible:ring-[#eac76a]" : "focus-visible:ring-primary"} sm:gap-4 sm:px-5 ${rowAppearance} motion-reduce:transition-none`}
-                      >
-                        {isBundle && !prefersReducedMotion && (
-                          <motion.span
-                            aria-hidden="true"
-                            initial={{ x: "-130%", opacity: 0 }}
-                            animate={{ x: ["-130%", "430%"], opacity: [0, 0.8, 0] }}
-                            transition={{
-                              duration: 1.15,
-                              delay: 0.4,
-                              repeat: Infinity,
-                              repeatDelay: 2.7,
-                              ease: "easeInOut",
-                            }}
-                            className="pointer-events-none absolute inset-y-0 left-0 z-0 w-1/3 bg-gradient-to-r from-transparent via-[#fff0b8]/25 to-transparent"
-                          />
+                      <div key={option.id} className="space-y-2.5">
+                        <button
+                          type="button"
+                          data-testid={`button-package-${option.id}`}
+                          aria-pressed={isSelected}
+                          onClick={() => choosePackage(option.id)}
+                          className={`relative isolate flex min-h-[78px] w-full items-center gap-3 overflow-hidden rounded-xl border px-3.5 py-3 text-left transition-[border-color,background-color,box-shadow,transform] duration-200 focus-visible:outline-none focus-visible:ring-2 ${isBundle ? "focus-visible:ring-[#eac76a]" : "focus-visible:ring-primary"} sm:gap-4 sm:px-5 ${rowAppearance} motion-reduce:transition-none`}
+                        >
+                          {isBundle && !prefersReducedMotion && (
+                            <motion.span
+                              aria-hidden="true"
+                              initial={{ x: "-130%", opacity: 0 }}
+                              animate={{ x: ["-130%", "430%"], opacity: [0, 0.8, 0] }}
+                              transition={{
+                                duration: 1.15,
+                                delay: 0.4,
+                                repeat: Infinity,
+                                repeatDelay: 2.7,
+                                ease: "easeInOut",
+                              }}
+                              className="pointer-events-none absolute inset-y-0 left-0 z-0 w-1/3 bg-gradient-to-r from-transparent via-[#fff0b8]/25 to-transparent"
+                            />
+                          )}
+                          <span className={`relative z-10 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border ${iconAppearance}`}>
+                            <Icon className="h-5 w-5" />
+                          </span>
+                          <span className="relative z-10 min-w-0 flex-1">
+                            <span className="flex flex-wrap items-center gap-2">
+                              <span className="font-display text-lg font-bold leading-5 tracking-wide sm:text-xl">{option.name}</span>
+                            </span>
+                            <span className="mt-1 block text-xs leading-4 text-muted-foreground sm:text-[13px]">{option.detail}</span>
+                          </span>
+                          {isBundle ? (
+                            <span className="relative z-10 shrink-0 text-right">
+                              <span className="flex items-baseline justify-end gap-1.5 whitespace-nowrap">
+                                <span className="font-display text-2xl font-bold tabular-nums text-[#f0d17c]">${displayedPrice}</span>
+                                {bundleReferencePrice !== undefined && (
+                                  <span className="font-display text-xs font-medium tabular-nums text-muted-foreground/70 line-through">${bundleReferencePrice}</span>
+                                )}
+                              </span>
+                              <span className="mt-1 flex items-center justify-end gap-1 whitespace-nowrap font-display text-[11px] font-semibold leading-4 text-[#e7c36b]">
+                                🔥 Save $10
+                                {isSelected && (
+                                  <span aria-label="Selected" className="flex h-4 w-4 items-center justify-center rounded-full bg-[#eac76a] text-[#181205]">
+                                    <Check className="h-3 w-3" />
+                                  </span>
+                                )}
+                              </span>
+                            </span>
+                          ) : (
+                            <span className="relative z-10 shrink-0 text-right">
+                              <span className={`font-display text-2xl font-bold tabular-nums ${isSelected ? "text-primary" : "text-foreground"}`}>
+                                ${displayedPrice}{option.id === "livestream" && <span className="ml-0.5 text-xs text-muted-foreground">/hour</span>}
+                              </span>
+                            </span>
+                          )}
+                          {isSelected && !isBundle && <span className="absolute right-2 top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-background" aria-label="Selected"><Check className="h-3.5 w-3.5" /></span>}
+                        </button>
+
+                        {isSelected && option.id === "livestream" && (
+                          <div data-testid="control-livestream-hours" className="flex min-h-14 items-center justify-between rounded-xl border border-white/[.1] bg-[#10131b]/75 px-4 py-2.5">
+                            <span className="font-display text-sm font-bold tracking-wide">Stream hours <span className="ml-1 font-sans text-xs font-normal text-muted-foreground">· $35/hour · max {MAX_STREAM_HOURS}</span></span>
+                            <span className="flex items-center gap-3">
+                              <button type="button" aria-label="Decrease livestream hours" data-testid="button-hours-decrease" onClick={() => setHours((value) => Math.max(1, value - 1))} disabled={hours <= 1} className="flex h-8 w-8 items-center justify-center rounded-md border border-white/10 text-muted-foreground transition hover:border-primary/50 hover:text-primary disabled:opacity-35"><span aria-hidden="true" className="text-lg leading-none">−</span></button>
+                              <output data-testid="text-livestream-hours" className="min-w-5 text-center font-mono text-sm tabular-nums">{hours}</output>
+                              <button type="button" aria-label="Increase livestream hours" data-testid="button-hours-increase" onClick={() => setHours((value) => Math.min(MAX_STREAM_HOURS, value + 1))} disabled={hours >= MAX_STREAM_HOURS} className="flex h-8 w-8 items-center justify-center rounded-md border border-white/10 text-muted-foreground transition hover:border-primary/50 hover:text-primary disabled:opacity-35"><span aria-hidden="true" className="text-lg leading-none">+</span></button>
+                            </span>
+                          </div>
                         )}
-                        <span className={`relative z-10 flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border ${iconAppearance}`}>
-                          <Icon className="h-5 w-5" />
-                        </span>
-                        <span className="relative z-10 min-w-0 flex-1">
-                          <span className="flex flex-wrap items-center gap-2">
-                            <span className="font-display text-lg font-bold leading-5 tracking-wide sm:text-xl">{option.name}</span>
-                          </span>
-                          <span className="mt-1 block text-xs leading-4 text-muted-foreground sm:text-[13px]">{option.detail}</span>
-                        </span>
-                        {isBundle ? (
-                          <span className="relative z-10 shrink-0 text-right">
-                            <span className="flex items-baseline justify-end gap-1.5 whitespace-nowrap">
-                              <span className="font-display text-2xl font-bold tabular-nums text-[#f0d17c]">${option.price}</span>
-                              <span className="font-display text-xs font-medium tabular-nums text-muted-foreground/70 line-through">$55</span>
-                            </span>
-                            <span className="mt-1 flex items-center justify-end gap-1 whitespace-nowrap font-display text-[11px] font-semibold leading-4 text-[#e7c36b]">
-                              🔥 Save $10
-                              {isSelected && (
-                                <span aria-label="Selected" className="flex h-4 w-4 items-center justify-center rounded-full bg-[#eac76a] text-[#181205]">
-                                  <Check className="h-3 w-3" />
-                                </span>
-                              )}
-                            </span>
-                          </span>
-                        ) : (
-                          <span className="relative z-10 shrink-0 text-right">
-                            <span className={`font-display text-2xl font-bold tabular-nums ${isSelected ? "text-primary" : "text-foreground"}`}>
-                              ${option.price}{option.id === "livestream" && <span className="ml-0.5 text-xs text-muted-foreground">/hour</span>}
-                            </span>
-                          </span>
+
+                        {isSelected && (option.id === "full" || option.id === "bundle") && (
+                          <section data-testid="control-video-length" className="rounded-xl border border-white/[.1] bg-[#10131b]/75 p-3.5">
+                            <h3 className="mb-2.5 font-display text-xs font-bold tracking-[.1em] text-muted-foreground">
+                              FULL VIDEO LENGTH
+                            </h3>
+                            <div className="grid grid-cols-2 gap-2">
+                              {(["3-5", "5-10"] as const).map((length) => {
+                                const isLengthSelected = videoLength === length;
+                                const lengthPrice = getPackagePrice(option, length);
+                                return (
+                                  <button
+                                    key={length}
+                                    type="button"
+                                    data-testid={`button-video-length-${length}`}
+                                    aria-pressed={isLengthSelected}
+                                    onClick={() => setVideoLength(length)}
+                                    className={`flex min-h-12 items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition-colors ${
+                                      isLengthSelected
+                                        ? isBundle
+                                          ? "border-[#eac76a]/65 bg-[#d5ad53]/10 text-[#f0d17c]"
+                                          : "border-primary/65 bg-primary/[.08] text-primary"
+                                        : "border-white/[.09] bg-background/50 text-foreground hover:border-white/25"
+                                    }`}
+                                  >
+                                    <span className="font-display text-sm font-bold">{videoLengthLabel(length)}</span>
+                                    <span className="font-mono text-xs">${lengthPrice}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </section>
                         )}
-                        {isSelected && !isBundle && <span className="absolute right-2 top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-background" aria-label="Selected"><Check className="h-3.5 w-3.5" /></span>}
-                      </button>
+                      </div>
                     );
                   })}
                 </div>
@@ -769,17 +840,6 @@ export default function Promo() {
                 </section>
               )}
 
-              {selected === "livestream" && (
-                <div data-testid="control-livestream-hours" className="flex min-h-14 items-center justify-between rounded-xl border border-white/[.1] bg-[#10131b]/75 px-4 py-2.5">
-                  <span className="font-display text-sm font-bold tracking-wide">Stream hours <span className="ml-1 font-sans text-xs font-normal text-muted-foreground">· $35/hour · max {MAX_STREAM_HOURS}</span></span>
-                  <span className="flex items-center gap-3">
-                    <button type="button" aria-label="Decrease livestream hours" data-testid="button-hours-decrease" onClick={() => setHours((value) => Math.max(1, value - 1))} disabled={hours <= 1} className="flex h-8 w-8 items-center justify-center rounded-md border border-white/10 text-muted-foreground transition hover:border-primary/50 hover:text-primary disabled:opacity-35"><span aria-hidden="true" className="text-lg leading-none">−</span></button>
-                    <output data-testid="text-livestream-hours" className="min-w-5 text-center font-mono text-sm tabular-nums">{hours}</output>
-                    <button type="button" aria-label="Increase livestream hours" data-testid="button-hours-increase" onClick={() => setHours((value) => Math.min(MAX_STREAM_HOURS, value + 1))} disabled={hours >= MAX_STREAM_HOURS} className="flex h-8 w-8 items-center justify-center rounded-md border border-white/10 text-muted-foreground transition hover:border-primary/50 hover:text-primary disabled:opacity-35"><span aria-hidden="true" className="text-lg leading-none">+</span></button>
-                  </span>
-                </div>
-              )}
-
               <section className="space-y-4 rounded-2xl border border-white/[.09] bg-[#10131b]/85 p-4 sm:p-6">
                 <div className="grid gap-4 sm:grid-cols-2">
                   <label className="flex flex-col gap-2">
@@ -799,7 +859,14 @@ export default function Promo() {
 
               <div className="space-y-3">
                 <div className="flex items-center justify-between border-b border-white/[.1] px-1 pb-3 text-sm">
-                  <span className="text-muted-foreground">{selected === "livestream" ? `Livestream · ${hours} hour${hours === 1 ? "" : "s"}` : activePackage.name}{canExpress && delivery === "express" ? " · Express" : ""}</span>
+                  <span className="text-muted-foreground">
+                    {selected === "livestream"
+                      ? `Livestream · ${hours} hour${hours === 1 ? "" : "s"}`
+                      : selected === "full" || selected === "bundle"
+                        ? `${activePackage.name} · ${videoLengthLabel(videoLength)}`
+                        : activePackage.name}
+                    {canExpress && delivery === "express" ? " · Express" : ""}
+                  </span>
                   <span className="font-mono tabular-nums text-foreground">${total}</span>
                 </div>
                 {selected === "livestream" && <div className="flex items-center justify-between px-1 text-xs text-muted-foreground"><span>Free Short included</span><span className="font-mono text-primary">FREE</span></div>}

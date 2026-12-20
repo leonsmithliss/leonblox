@@ -40,6 +40,7 @@ router.get("/admin/promo-orders", async (req, res): Promise<void> => {
         currency: session.currency ?? "usd",
         customerEmail: session.customer_details?.email ?? null,
         video: metadata.video ?? "",
+        videoLength: metadata.videoLength ?? "",
         item: metadata.item ?? "",
         speed: metadata.speed ?? "",
         gameLink: metadata.gameLink ?? "",

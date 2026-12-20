@@ -5,10 +5,20 @@ import { sendMail } from "./mailer";
 // All PROMO prices live here, in US dollars. The browser never decides the price.
 export const PROMO_PACKAGES = {
   short: { name: "Short", price: 15, expressPrice: 5, normal: "Normal (24 hours)", express: "Express (1 hour)" },
-  full: { name: "Full Video", price: 25, expressPrice: 10, normal: "Normal (24 hours)", express: "Express (2 hours)" },
+  full: {
+    name: "Full Video",
+    price: 25,
+    extendedPrice: 35,
+    expressPrice: 10,
+    normal: "Normal (24 hours)",
+    express: "Express (2 hours)",
+  },
   bundle: {
     name: "Bundle (1 full video + 2 Shorts)",
     price: 45,
+    extendedPrice: 55,
+    referencePrice: 55,
+    extendedReferencePrice: 65,
     expressPrice: 15,
     normal: "Normal (24 hours)",
     express: "Express (full video in 2 hours, Shorts same day)",
@@ -46,6 +56,7 @@ const text = (max: number) => z.string().trim().max(max);
 // Stripe allows 500 characters per metadata value, so every limit stays under that.
 export const promoOrderSchema = z.object({
   video: z.enum(["short", "full", "bundle", "livestream"]),
+  videoLength: z.enum(["3-5", "5-10"]).default("3-5"),
   speed: z.enum(["normal", "express"]).default("normal"),
   hours: z.number().int().min(1).max(MAX_STREAM_HOURS).default(1),
   gameLink: text(450).min(1).refine(isRobloxLink, "That is not a Roblox link"),
@@ -59,18 +70,33 @@ export const promoOrderSchema = z.object({
 
 export type PromoOrder = z.infer<typeof promoOrderSchema>;
 
-export function promoTotal(order: Pick<PromoOrder, "video" | "speed" | "hours">): number {
+export function promoTotal(order: Pick<PromoOrder, "video" | "videoLength" | "speed" | "hours">): number {
   const pkg = PROMO_PACKAGES[order.video];
+  const basePrice =
+    order.video === "full"
+      ? order.videoLength === "5-10"
+        ? PROMO_PACKAGES.full.extendedPrice
+        : PROMO_PACKAGES.full.price
+      : order.video === "bundle"
+        ? order.videoLength === "5-10"
+          ? PROMO_PACKAGES.bundle.extendedPrice
+          : PROMO_PACKAGES.bundle.price
+        : pkg.price;
   const hours = order.video === "livestream" ? order.hours : 1;
-  return pkg.price * hours + (order.speed === "express" ? pkg.expressPrice : 0);
+  return basePrice * hours + (order.speed === "express" ? pkg.expressPrice : 0);
 }
 
-export function promoLabels(order: Pick<PromoOrder, "video" | "speed" | "hours">) {
+export function promoLabels(order: Pick<PromoOrder, "video" | "videoLength" | "speed" | "hours">) {
   const pkg = PROMO_PACKAGES[order.video];
+  const videoLength = order.videoLength === "5-10" ? "5–10 min" : "3–5 min";
   const item =
     order.video === "livestream"
       ? `${order.hours} hour livestream + a free Short`
-      : pkg.name;
+      : order.video === "full"
+        ? `${pkg.name} (${videoLength})`
+        : order.video === "bundle"
+          ? `${pkg.name}, ${videoLength} full video`
+          : pkg.name;
   return { item, speed: order.speed === "express" ? pkg.express : pkg.normal };
 }
 

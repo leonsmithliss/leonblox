@@ -1,5 +1,6 @@
 export type PromoCheckoutInput = {
   video: "short" | "full" | "bundle" | "livestream";
+  videoLength?: "3-5" | "5-10";
   speed: "normal" | "express";
   hours?: number;
   gameLink: string;
