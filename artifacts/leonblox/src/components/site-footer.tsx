@@ -72,9 +72,9 @@ function NewsletterSignup() {
   );
 }
 
-export default function SiteFooter() {
+export default function SiteFooter({ gameTinted = false }: { gameTinted?: boolean }) {
   return (
-    <footer className="bg-card border-t border-border py-20 px-6 relative overflow-hidden">
+    <footer className={`${gameTinted ? "bg-card/55 backdrop-blur-sm" : "bg-card"} border-t border-border py-20 px-6 relative overflow-hidden`}>
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-px bg-gradient-to-r from-transparent via-primary to-transparent opacity-50" />
       <div className="max-w-4xl mx-auto text-center relative z-10">
         <h2 className="text-4xl md:text-6xl font-display font-bold text-foreground mb-8">STAY CONNECTED</h2>

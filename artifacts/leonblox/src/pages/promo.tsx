@@ -548,25 +548,25 @@ export default function Promo() {
   }
 
   return (
-    <div className="min-h-[100dvh] w-full overflow-x-hidden bg-background text-foreground">
-      <SiteNav />
-      <main className="relative mx-auto w-full max-w-[690px] px-4 pb-20 pt-28 sm:px-7 sm:pt-32">
-        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 z-0 h-[520px] overflow-hidden">
-          <AnimatePresence initial={false} mode="sync">
-            <motion.div
-              key={`${gameGlow.primary}-${gameGlow.secondary}`}
-              initial={prefersReducedMotion ? false : { opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: prefersReducedMotion ? 0 : 1.2, ease: "easeInOut" }}
-              className="absolute left-1/2 top-4 h-[480px] w-[min(140vw,950px)] -translate-x-1/2 rounded-full blur-3xl"
-              style={{
-                backgroundImage: `radial-gradient(ellipse at center, ${gameGlow.primary} 0%, ${gameGlow.secondary} 43%, transparent 76%)`,
-              }}
-            />
-          </AnimatePresence>
-        </div>
-        <div className="relative z-10">
+    <div className="relative isolate min-h-[100dvh] w-full overflow-x-hidden bg-background text-foreground">
+      <AnimatePresence initial={false} mode="sync">
+        <motion.div
+          key={`${gameGlow.primary}-${gameGlow.secondary}`}
+          aria-hidden="true"
+          initial={prefersReducedMotion ? false : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: prefersReducedMotion ? 0 : 1.2, ease: "easeInOut" }}
+          className="pointer-events-none absolute inset-0 z-0"
+          style={{
+            backgroundImage: `linear-gradient(135deg, ${gameGlow.primary} 0%, ${gameGlow.secondary} 52%, ${gameGlow.primary} 100%)`,
+          }}
+        />
+      </AnimatePresence>
+      <div className="relative z-10">
+        <SiteNav gameTinted />
+        <main className="relative mx-auto w-full max-w-[690px] px-4 pb-20 pt-28 sm:px-7 sm:pt-32">
+          <div className="relative z-10">
           <header className="mb-9 text-center sm:mb-11">
             <h1 className="mx-auto max-w-[620px] normal-case text-[2.55rem] font-bold leading-[.98] tracking-[-.035em] sm:text-5xl md:text-[3.35rem]">
               Get your game in front of <span className="text-primary">120K+</span> Roblox fans
@@ -851,9 +851,10 @@ export default function Promo() {
               </div>
             </form>
           </Form>
-        </div>
-      </main>
-      <SiteFooter />
+          </div>
+        </main>
+        <SiteFooter gameTinted />
+      </div>
     </div>
   );
 }

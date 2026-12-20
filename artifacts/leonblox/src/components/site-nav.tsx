@@ -3,11 +3,13 @@ import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Menu, X } from "lucide-react";
 
-export default function SiteNav() {
+export default function SiteNav({ gameTinted = false }: { gameTinted?: boolean }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const headerBackground = gameTinted ? "bg-background/55" : "bg-background/80";
+  const menuBackground = gameTinted ? "bg-background/70" : "bg-background";
 
   return (
-    <header className="fixed top-0 left-0 w-full z-50 bg-background/80 backdrop-blur-md border-b border-border">
+    <header className={`fixed top-0 left-0 w-full z-50 ${headerBackground} backdrop-blur-md border-b border-border`}>
       <div className="max-w-7xl mx-auto px-6 h-24 flex items-center justify-between">
         {/* Logo */}
         <Link href="/">
@@ -63,7 +65,7 @@ export default function SiteNav() {
 
       {/* Mobile menu */}
       {menuOpen && (
-        <div className="lg:hidden bg-background border-t border-border flex flex-col font-display text-sm font-semibold tracking-widest">
+        <div className={`lg:hidden ${menuBackground} border-t border-border flex flex-col font-display text-sm font-semibold tracking-widest`}>
           <Link href="/videos" onClick={() => setMenuOpen(false)} className="px-6 py-4 border-b border-border hover:text-primary transition-colors">CONTENT</Link>
           <Link href="/games" onClick={() => setMenuOpen(false)} className="px-6 py-4 border-b border-border hover:text-primary transition-colors">ROBLOX GAMES</Link>
           <Link href="/promo" onClick={() => setMenuOpen(false)} className="px-6 py-4 border-b border-border hover:text-primary transition-colors">PROMO</Link>
